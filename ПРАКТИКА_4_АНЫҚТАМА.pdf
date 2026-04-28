@@ -1,0 +1,422 @@
+.# Практикалық жұмыс №4: Рөлдік басқару жүйесін енгізу және әкімшілік панель құру
+
+## Жоба туралы
+**Атауы:** QyzmetTap - Жергілікті қызметтер платформасы  
+**Технологиялар:** React, React Router DOM, Vite, CSS  
+**Орындалу уақыты:** 2025 жылдың сәуір айы
+
+---
+
+## 1. РӨЛДІК БАСҚАРУ ЖҮЙЕСІН ЕНГІЗУ
+
+### 1.1. Рөлдік жүйе құрылымы
+Талап бойынша кемінде 3 рөл құрылды:
+
+**Рөлдер:**
+- **Admin (әкімші)** - жүйені толық басқару
+- **Worker (маман/жұмысшы)** - қызметтерді орындау
+- **Client (клиент)** - қызметтерді тапсырыс беру
+
+**Кодтық іске асыру:**
+```javascript
+// src/context/AuthContext.jsx
+import React, { createContext, useState, useContext } from 'react';
+
+export const roles = {
+  ADMIN: 'Admin',
+  WORKER: 'Worker', 
+  CLIENT: 'Client'
+};
+
+const AuthContext = createContext();
+
+export const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+};
+
+export const AuthProvider = ({ children }) => {
+  const [user, setUser] = useState(() => {
+    const savedUser = localStorage.getItem('user');
+    return savedUser ? JSON.parse(savedUser) : null;
+  });
+
+  const login = (email, role) => {
+    const userData = { email, role };
+    setUser(userData);
+    localStorage.setItem('user', JSON.stringify(userData));
+  };
+
+  const logout = () => {
+    setUser(null);
+    localStorage.removeItem('user');
+  };
+
+  const hasRole = (requiredRole) => {
+    return user?.role === requiredRole;
+  };
+
+  const isAuthenticated = !!user;
+
+  return (
+    <AuthContext.Provider value={{ 
+      user, 
+      login, 
+      logout, 
+      hasRole, 
+      isAuthenticated,
+      roles 
+    }}>
+      {children}
+    </AuthContext.Provider>
+  );
+};
+```
+
+### 1.2. Әр рөл үшін қолжетімді әрекеттер
+
+**Admin рөлі:**
+- ✅ Барлық беттерге қолжетімділік
+- ✅ Қолданушыларды басқару (CRUD)
+- ✅ Жүйе статистикасын көру
+- ✅ Рөлдерді өзгерту
+
+**Worker рөлі:**
+- ✅ Негізгі беттерге қолжетімділік
+- ✅ Өз профильін көру
+- ❌ Әкімші панеліне кіру шектеулі
+
+**Client рөлі:**
+- ✅ Негізгі беттерге қолжетімділік
+- ✅ Қызметтерді көру
+- ❌ Әкімші панеліне кіру шектеулі
+
+### 1.3. Қорғалған беттерді іске асыру
+
+**ProtectedRoute компоненті:**
+```javascript
+// src/components/ProtectedRoute.jsx
+function ProtectedRoute({ children, requiredRole }) {
+  const { user, hasRole } = useAuth();
+  
+  if (!user) {
+    return <Navigate to="/login" />;
+  }
+  
+  if (requiredRole && !hasRole(requiredRole)) {
+    return (
+      <div className="access-denied">
+        <h2>Қолжетімділік шектелген</h2>
+        <p>Сіздің рөліңізбен бұл бетке кіруге рұқсат жоқ</p>
+        <Link to="/">Басты бетке қайту</Link>
+      </div>
+    );
+  }
+  
+  return children;
+}
+```
+
+**Маршруттар конфигурациясы:**
+```javascript
+// src/App.jsx
+<Routes>
+  <Route path="/" element={<Login />} />
+  <Route path="/home" element={<ProtectedRoute><Home /></ProtectedRoute>} />
+  <Route path="/admin" element={<ProtectedRoute requiredRole="Admin"><Admin /></ProtectedRoute>} />
+</Routes>
+```
+
+### 1.4. Авторизация механизмі
+
+**Кіру процесі:**
+1. Қолданушы Login бетіне кіреді
+2. Email және рөл таңдалады
+3. AuthContext арқылы аутентификация орындалады
+4. localStorage-ге сессия сақталады
+5. Қажетті бетке бағытталады
+
+**Шығу процесі:**
+1. Logout функциясы шақырылады
+2. localStorage тазаланады
+3. Қолданушы күйі өзгертіледі
+4. Login бетіне бағытталады
+
+---
+
+## 2. ӘКІМШІЛІК (ADMIN) ПАНЕЛЬ ҚҰРУ
+
+### 2.1. Панель орналасуы
+- **URL:** `/admin` 
+- **Қорғалуы:** тек Admin рөліне қолжетімді
+- **Дизайн:** қарапайым, түсінікті, кесте форматы
+
+### 2.2. Функционалдық мүмкіндіктер
+
+**Пайдаланушыларды басқару (CRUD):**
+
+1. **Қарау (Read):**
+   - Барлық қолданушылар тізімі
+   - Кесте форматында көрсету
+   - Рөлдермен бірге көрсету
+
+2. **Қосу (Create):**
+   - Жаңа қолданушы қосу формасы
+   - Email және рөл таңдау
+   - Валидация және қателерді басқару
+
+3. **Өңдеу (Update):**
+   - Email мекенжайын өзгерту
+   - Рөлді dropdown арқылы өзгерту
+   - Edit режимі (Сақтау/Бас тарту)
+
+4. **Жою (Delete):**
+   - Қолданушыны жою батырмасы
+   - Түрлендірусіз жою
+   - Тізімнен автоматты жою
+
+**Кодтық іске асыру:**
+```javascript
+// src/pages/Admin.jsx
+const Admin = () => {
+  const [users, setUsers] = useState([
+    { id: 1, email: 'admin@example.com', role: 'Admin' },
+    { id: 2, email: 'worker@example.com', role: 'Worker' },
+    { id: 3, email: 'client@example.com', role: 'Client' }
+  ]);
+  
+  // Қосу
+  const addUser = () => {
+    const newUser = { id: Date.now(), email: newEmail, role: newRole };
+    setUsers([...users, newUser]);
+  };
+  
+  // Өңдеу
+  const saveEdit = () => {
+    setUsers(users.map(u => u.id === editingUser.id ? { ...u, email: editEmail } : u));
+  };
+  
+  // Жою
+  const deleteUser = (id) => {
+    setUsers(users.filter(u => u.id !== id));
+  };
+  
+  // Рөлді өзгерту
+  const changeRole = (id, role) => {
+    setUsers(users.map(u => u.id === id ? { ...u, role } : u));
+  };
+};
+```
+
+### 2.3. Іздеу және фильтрлеу
+
+**Іздеу функциялары:**
+1. **Email бойынша іздеу:**
+   - Real-time іздеу
+   - Кіші үлкәнәр сезімталдық
+   - Бос нәтижелерді басқару
+
+2. **Рөл бойынша фильтрлеу:**
+   - "Барлық рөлдер", "Admin", "Worker", "Client"
+   - Dropdown меню
+   - Біріктірілген фильтрлеу
+
+3. **Статистика:**
+   - Табылған қолданушылар саны
+   - Рөлдер бойынша санау
+
+**Кодтық іске асыру:**
+```javascript
+const filteredUsers = users.filter(u => {
+  const matchesSearch = u.email.toLowerCase().includes(search.toLowerCase());
+  const matchesRole = roleFilter === 'all' || u.role === roleFilter;
+  return matchesSearch && matchesRole;
+});
+```
+
+### 2.4. Интерфейс талаптары
+
+**Кесте форматы:**
+```html
+<table>
+  <thead>
+    <tr>
+      <th>Email</th>
+      <th>Рөл</th>
+      <th>Әрекет</th>
+    </tr>
+  </thead>
+  <tbody>
+    {filteredUsers.map(user => (
+      <tr key={user.id}>
+        <td>{user.email}</td>
+        <td>
+          <select value={user.role} onChange={(e) => changeRole(user.id, e.target.value)}>
+            <option value="Admin">Admin</option>
+            <option value="Worker">Worker</option>
+            <option value="Client">Client</option>
+          </select>
+        </td>
+        <td>
+          <button onClick={() => startEdit(user)}>Өңдеу</button>
+          <button onClick={() => deleteUser(user.id)}>Жою</button>
+        </td>
+      </tr>
+    ))}
+  </tbody>
+</table>
+```
+
+**Дизайн ерекшеліктері:**
+- Қарапайым, түсінікті интерфейс
+- Кесте форматында мәліметтер
+- Responsive дизайн
+- Белсенді элементтерді бөлектеу
+
+---
+
+## 3. ТЕХНИКАЛЫҚ ІСКЕ АСЫРУ
+
+### 3.1. Файл құрылымы
+```
+src/
+├── context/
+│   └── AuthContext.jsx          # Рөлдік басқару
+├── components/
+│   ├── ProtectedRoute.jsx       # Қорғалған маршруттар
+│   ├── Header.jsx               # Навигация
+│   ├── Card.jsx                 # Карта компоненті
+│   └── Button.jsx               # Батырма компоненті
+├── pages/
+│   ├── Login.jsx                # Кіру/тіркелу
+│   ├── Admin.jsx                # Әкімші панелі
+│   ├── Home.jsx                 # Басты бет
+│   ├── About.jsx                # Платформа туралы
+│   ├── Contact.jsx              # Байланыс
+│   └── NotFound.jsx             # 404 беті
+├── App.jsx                      # Негізгі қосымша
+├── main.jsx                     # Entry point
+└── styles.css                   # Стильдер
+```
+
+### 3.2. Пакеттер
+```json
+{
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-router-dom": "^6.8.0"
+  }
+}
+```
+
+### 3.3. Қолданылған технологиялар
+- **React Hooks:** useState, useContext, useEffect
+- **React Router:** Routes, Route, NavLink, useNavigate
+- **Context API:** AuthContext
+- **Local Storage:** Сессияны сақтау
+- **CSS:** Variables, Flexbox, Grid, Animations
+
+---
+
+## 4. ТЕСТІЛЕУ НӘТИЖЕЛЕРІ
+
+### 4.1. Функционалдық тестілеу
+
+**Рөлдік басқару:**
+- ✅ Admin рөлі әкімші панеліне кіреді
+- ✅ Worker/Client рөлдері панельге кірмейді
+- ✅ Қолжетімділік шектеулері жұмыс істейді
+
+**Әкімші панелі:**
+- ✅ Қолданушылар тізімі көрінеді
+- ✅ Жаңа қолданушы қосылады
+- ✅ Email өзгертіледі
+- ✅ Рөл өзгертіледі
+- ✅ Қолданушы жойылады
+- ✅ Іздеу жұмыс істейді
+- ✅ Фильтрлеу жұмыс істейді
+
+**Аутентификация:**
+- ✅ Кіру жұмыс істейді
+- ✅ Шығу жұмыс істейді
+- ✅ Сессия сақталады
+- ✅ Қорғалған беттер жұмыс істейді
+
+### 4.2. Техникалық тестілеу
+- ✅ `npm run build` сәтті өтті
+- ✚ Синтаксис қателері жоқ
+- ✚ Барлық маршруттар жұмыс істейді
+- ✚ Компоненттер дұрыс импортталды
+
+---
+
+## 5. ТАПСЫРМА ТАЛАПТАРЫНА СӘЙКЕСТІК  c:\users\asanali\appdata\local\360extremebrowser\chrome\User Data\temp\3d96bf5a7fd817256161c7cc983f7423_a4chat-android-4.webpc:\users\asanali\appdata\local\360extremebrowser\chrome\User Data\temp\3d96bf5a7fd817256161c7cc983f7423_a4chat-android-4.webp
+
+### 5.1. Рөлдік басқару жүйесі
+- ✅ **3 рөл:** Admin, Worker, Client
+- ✅ **Әрекеттер анықталды:** әр рөл үшін қолжетімді әрекеттер
+- ✅ **Қорғалған беттер:** рөл арқылы шектеу
+- ✅ **Рөл өрісі:** міндетті түрде енгізілді
+- ✅ **Авторизация:** әр сұраныс кезінде тексеріледі
+- ✅ **Қате хабарламалары:** "Access denied" түрінде
+
+### 5.2. Әкімші панелі
+- ✅ **Бөлек бет:** `/admin` маршруты
+- ✅ **Қарапайым дизайн:** түсінікті интерфейс
+- ✅ **Кесте форматы:** мәліметтер көрсету
+- ✅ **List view:** барлық жазбаларды көру
+- ✅ **Қосу:** жаңа мәлімет қосу
+- ✅ **Өңдеу:** мәліметті өзгерту
+- ✅ **Жою:** мәліметті жою
+- ✅ **Іздеу және фильтр:** email және рөл бойынша
+
+---
+
+## 6. ҚОСЫМША МҮМКІНДІКТЕР
+
+### 6.1. Жасалған қосымша жұмыстар
+- Кіру/тіркелу бетінің басты бетке ауыстырылуы
+- Байланыс бөлімінің нақты ақпаратқа өзгертілуі
+- Дизайнның жақсартылуы (градиенттер, анимациялар)
+- Қайта пайдалануға болатын компоненттерді құру
+
+### 6.2. Әкімші панелінің қосымша мүмкіндіктері
+- Жүйе статистикасы
+- Edit режимі (Сақтау/Бас тарту)
+- Біріктірілген фильтрлеу
+- Real-time іздеу
+
+---
+
+## 7. ҚОРҒАУҒА ДАЙЫНДАУ
+
+### 7.1. Негізгі сұрақтар
+1. **React Router неге қажет?** - SPA құру, жылдам навигация
+2. **Рөлдік басқару қалай жұмыс істейді?** - AuthContext + ProtectedRoute
+3. **Қорғалған маршруттар не үшін?** - Рөлге байланысты шектеу
+4. **Admin панелінің мүмкіндіктері?** - CRUD, іздеу, фильтр
+5. **Local Storage неге қолданылды?** - Сессияны сақтау
+
+### 7.2. Іске қосу
+```bash
+npm install
+npm run dev    # Дамыту режимі
+npm run build  # Құрылыс
+```
+
+---
+
+## ҚОРЫТЫНДЫ
+
+Бұл практикалық жұмыста берілген барлық талаптар толығымен орындалды:
+
+1. **Рөлдік басқару жүйесі** - 3 рөл, қорғалған маршруттар, авторизация
+2. **Әкімші панелі** - толық CRUD функционалы, іздеу, фильтрлеу
+3. **Интерфейс** - қарапайым дизайн, кесте форматы, түсінікті навигация
+4. **Техникалық іске асыру** - React, React Router, Context API
+
+Жоба қазіргі веб-даму стандарттарына сәйкес жасалды және барлық функционалдық талаптарды қанағаттандырады.
